@@ -2246,22 +2246,6 @@ private final class GiftViewSheetContent: CombinedComponent {
                     })))
                 }
                 
-                // Nerf Client: an own LARP gift is listed among the wallet's collectibles or taken out of them, on this device only.
-                if isLarpGift, let inWallet = NerfClient.shared.isLarpGiftInWallet(slug: gift.slug, accountPeerId: self.context.account.peerId), case .wallet? = self.context.walletContext?.stateValue.phase {
-                    items.append(.action(ContextMenuActionItem(text: inWallet ? strings.Gift_Transfer_MoveToGifts : strings.Gift_Transfer_MoveToWallet, icon: { theme in
-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Replace"), color: theme.contextMenu.primaryColor)
-                    }, action: { [weak self, weak controller] c, _ in
-                        c?.dismiss(completion: nil)
-                        
-                        guard let self else {
-                            return
-                        }
-                        NerfClient.shared.setLarpGiftInWallet(slug: gift.slug, accountPeerId: self.context.account.peerId, inWallet: !inWallet)
-                        let toastText = inWallet ? strings.Gift_MoveToGifts_Success : strings.Gift_MoveToWallet_Success
-                        controller?.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: toastText, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return true }), in: .current)
-                    })))
-                }
-                          
                 if let _ = arguments.canCraftDate {
                     items.append(.action(ContextMenuActionItem(text: presentationData.strings.Gift_View_Context_Craft, icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Premium/Craft/Craft"), color: theme.contextMenu.primaryColor)
@@ -6964,7 +6948,21 @@ public class GiftViewScreen: ViewControllerComponentContainer {
             return nil
         }
         
-        var arguments: (
+        var arguments: GiftViewArguments? {
+            guard var arguments = self.rawArguments else {
+                return nil
+            }
+            // Nerf Client: a unique LARP gift the account holds can be transferred wherever it is opened from (chat, profile, wallet).
+            if case let .unique(gift) = arguments.gift, NerfClient.isLarpUniqueGift(gift), NerfClient.shared.isHeldLarpGift(slug: gift.slug) {
+                arguments.reference = .slug(slug: gift.slug)
+                if arguments.transferStars == nil {
+                    arguments.transferStars = 0
+                }
+            }
+            return arguments
+        }
+        
+        typealias GiftViewArguments = (
             peerId: EnginePeer.Id?,
             fromPeerId: EnginePeer.Id?,
             fromPeerName: String?,
@@ -6997,7 +6995,9 @@ public class GiftViewScreen: ViewControllerComponentContainer {
             auctionToPeerId: EnginePeer.Id?,
             giftNumber: Int32?,
             canCraftDate: Int32?
-        )? {
+        )
+        
+        private var rawArguments: GiftViewArguments? {
             switch self {
             case let .message(message):
                 if let action = message.media.first(where: { $0 is TelegramMediaAction }) as? TelegramMediaAction {

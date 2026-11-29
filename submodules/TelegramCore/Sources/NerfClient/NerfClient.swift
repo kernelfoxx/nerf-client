@@ -661,20 +661,30 @@ public final class NerfClient {
         self.larpGiftsPromise.set(updated)
     }
 
-    /// The account's own unique LARP gifts that were moved to its wallet. They are listed there only on this device.
+    /// The account's own unique LARP gifts, listed in its wallet only on this device.
     public func larpWalletGifts(accountPeerId: EnginePeer.Id) -> [StarGift.UniqueGift] {
         guard self.settings.larpGiftsEnabled else {
             return []
         }
         let accountId = accountPeerId.toInt64()
         return self.larpGifts.compactMap { record -> StarGift.UniqueGift? in
-            guard record.inWallet, record.accountPeerId == accountId, record.peerId == accountId else {
+            guard record.accountPeerId == accountId, record.peerId == accountId else {
                 return nil
             }
             if case let .unique(gift) = nerfPresentedLarpGift(record.gift, ownerPeerId: accountPeerId) {
                 return gift
             }
             return nil
+        }
+    }
+
+    /// Whether a unique LARP gift with this slug is still held by the account that owns it on this device.
+    public func isHeldLarpGift(slug: String) -> Bool {
+        return self.larpGifts.contains { record in
+            guard record.accountPeerId == record.peerId, case let .unique(gift) = record.gift else {
+                return false
+            }
+            return gift.slug == slug
         }
     }
 
